@@ -1,96 +1,123 @@
-# Principal Package {#principal-package}
-`switon/principal` gives Switon apps one runtime contract for current identity and current tenant state after boundary code has already resolved them. Choose it when business code needs the resolved caller and tenant in one normalized shape, without depending on JWT payloads, sessions, or host/header parsing. The package does not authenticate users and does not discover tenants.
+# Principal {#principal-package}
 
-**Key features:**
-
-- **Identity contract:** `Switon\Principal\IdentityInterface` carries the current caller state (id, name, roles).
-- **Tenant contract:** `Switon\Principal\TenantInterface` carries the current tenant state (id, code).
-- **Guest and tenantless states:** callers can read current state without guessing whether anything was resolved yet.
-- **Normalized data:** business code reads stable types instead of source-specific payloads.
-- **Boundary-friendly design:** authentication and tenant lookup stay outside this package.
+`IdentityInterface` answers “Who is calling?” and `TenantInterface` answers “Which
+tenant is active?” Both live in `Switon\Principal`. An application may use either alone.
 
 ## Installation {#installation}
-
-**Requirements:** PHP 8.3+, `switon/core`
 
 ```bash
 composer require switon/principal
 ```
 
-The backing state lives in Switon context objects, so it follows the current request or coroutine runtime instead of acting like a process-wide singleton.
+The package depends on Switon Core. It needs a context manager and has no session,
+database or HTTP configuration of its own.
 
 ## Quick Start {#quick-start}
 
-Inject the runtime contracts where application code needs the current caller or tenant.
+Inject `IdentityInterface` as `$identity` and `TenantInterface` as `$tenant`.
+In an HTTP application, a `RequestAuthenticating` listener can restore a verified
+account from the session. A tenant resolver can set the shop after checking the
+host and the caller's access. Both write to injected services.
 
 ```php
-namespace App\Controller;
-
-use Switon\Core\Attribute\Autowired;
-use Switon\Principal\IdentityInterface;
-use Switon\Principal\TenantInterface;
-
-final class ProfileController
-{
-    #[Autowired] protected IdentityInterface $identity;
-    #[Autowired] protected TenantInterface $tenant;
-
-    public function indexAction(): array
-    {
-        return [
-            'user_id'     => $this->identity->isGuest() ? null : $this->identity->getId(),
-            'roles'       => $this->identity->getRoles(),
-            'tenant_code' => $this->tenant->hasTenant() ? $this->tenant->getCode() : null,
-        ];
-    }
-}
+$identity->set(7, 'Pat', [' editor ', '', 'reviewer']);
+$tenant->set(42, ' west ');
 ```
 
-Boundary code (authentication filter, tenant resolver, JWT handler) calls `set()` after it resolves the values. Application code only reads the contract.
+Later in the same request, a navigation bar can handle either value being absent.
+
+```php
+return [
+    'greeting' => $identity->isGuest() ? 'Welcome' : 'Welcome, ' . $identity->getName(),
+    'roles' => $identity->getRoles(), // ['editor', 'reviewer']
+    'shop' => $tenant->hasTenant() ? $tenant->getCode() : null, // 'west'
+];
+```
 
 ## Core Concepts {#core-concepts}
 
 ### Identity {#identity}
 
-`Switon\Principal\IdentityInterface` carries the current caller after authentication has resolved it.
+| Question | API | Guest result |
+| --- | --- | --- |
+| Can I show a sign-in link? | `isGuest()` | `true` |
+| Which roles were supplied? | `getRoles()` | `[]` |
+| Who owns this record? | `getId()` | `NotAuthenticatedException` |
+| Which name should I display? | `getName()` | `NotAuthenticatedException` |
 
-- `isGuest()` reports whether any caller is currently stored.
-- `getId()` and `getName()` throw `NotAuthenticatedException` while guest.
-- `getRoles()` is safe for guests and returns `[]`.
-- `set($id, $name, $roles)` stores resolved state; roles are trimmed and normalized into `list<string>`.
-- `clear()` returns the contract to guest state.
+`set()` replaces all three values. Omitting roles clears any previous roles. The
+default implementation trims role names, drops blank entries and keeps their case,
+order and duplicates. The user name is preserved exactly as supplied.
+
+Only a null ID marks a guest. Zero, `'0'` and even an empty string count as supplied
+IDs. Check the application's ID rules before calling `set()`. An empty role list
+alone cannot tell you whether the caller signed in.
 
 ### Tenant {#tenant}
 
-`Switon\Principal\TenantInterface` carries the current tenant after another boundary has resolved it.
+`hasTenant()` checks for a non-null ID. `getId()` and `getCode()` both throw
+`TenantNotAvailableException` when no tenant is active. The ID keeps its original
+type and value. The code is trimmed, so a blank code can coexist with a valid ID.
+Use the same string for both when the application has a single tenant identifier.
 
-- `hasTenant()` reports whether any tenant is currently stored.
-- `getId()` and `getCode()` throw `TenantNotAvailableException` when no tenant is available.
-- `set($id, $code)` stores resolved state; the code is trimmed before storing.
-- `clear()` returns the contract to tenantless state.
+### How do I restrict a list to the current user and tenant? {#criteria}
 
-If the application uses one tenant identifier only, `id` and `code` may carry the same value.
+With `switon/http` installed, put the attributes on the action that receives `Criteria`.
+The application's `OrderRepository` returns `Order` entities.
+
+```php
+namespace App\Controller;
+
+use App\Entity\Order;
+use App\Repository\OrderRepository;
+use Switon\Core\Attribute\Autowired;
+use Switon\Http\Attribute\Filters;
+use Switon\Http\Attribute\IdentityFilter;
+use Switon\Http\Attribute\TenantFilter;
+use Switon\Http\Criteria;
+use Switon\Routing\Attribute\GetMapping;
+use Switon\Routing\Attribute\RequestMapping;
+
+#[RequestMapping('/orders')]
+class OrderController
+{
+    #[Autowired] protected OrderRepository $orderRepository;
+
+    /** @return list<Order> */
+    #[GetMapping('mine')]
+    #[Filters(['status'])]
+    #[IdentityFilter('owner_id')]
+    #[TenantFilter]
+    public function mineAction(Criteria $criteria): array
+    {
+        return $this->orderRepository->all($criteria->filters);
+    }
+}
+```
+
+For the values above, `?status=open&tenant_id=99` produces
+`['status' => 'open', 'owner_id' => 7, 'tenant_id' => 42]`.
+Only `status` comes from public input. `IdentityFilter` and `TenantFilter` supply
+the owner and tenant IDs from the current context. Keep the public field list explicit.
+An empty `#[Filters]` accepts all nonblank input.
+Without a field argument, `IdentityFilter` targets `created_by`. `TenantFilter`
+defaults to `tenant_id`. The action must pass the filters to the query.
 
 ### Scope {#scope}
 
-This package owns the consumer-side contracts for resolved principal state. It does not own:
-
-- authentication protocols or session/token parsing
-- tenant discovery rules or host/header routing
-- user or tenant persistence models
-
-That narrow scope is the point: the contracts stay stable because they describe the shared use boundary, not the source system behind it.
+Inject the same interfaces that the application populated. A fresh `make(Identity::class)`
+owns separate state. For HTTP requests, the next context starts with a guest and no
+tenant. The Swoole WebSocket adapter can carry both contexts from open to later
+messages on that connection.
 
 ## Keep in Mind {#keep-in-mind}
 
-- Resolve identity and tenant at the boundary that owns them; this package only carries the result.
-- Inject `IdentityInterface` and `TenantInterface` where application code needs current principal state.
-- Use `clear()` when a request runtime needs to return to guest or tenantless state.
-- Identity and tenant contracts are independent and may hold different values at the same time.
+`$identity->clear()` leaves the tenant intact. `$tenant->clear()` leaves the user
+and roles intact. Neither changes persistent login data. On logout, clear the current
+identity and remove the stored login through the application's authentication layer.
 
 ## Next {#next}
 
-- **To answer common questions:** [FAQ](faq.md#principal-faq)
-- **To understand the design boundary:** [Design Rationale](design.md#design-rationale)
-- **To enforce permissions from roles:** [Authorization Package](https://github.com/switon-php/authz/blob/main/docs/README.md)
-- **To validate tokens before setting identity:** [JWT Package](https://github.com/switon-php/jwt/blob/main/docs/README.md)
+- [Diagnose unexpected guest state and missing tenant errors](faq.md)
+- [Understand why identity and tenant have separate lifetimes](design.md)
+- [Check permissions with Switon Authz](https://github.com/switon-php/authz/blob/main/docs/README.md)

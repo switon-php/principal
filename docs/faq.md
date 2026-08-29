@@ -1,42 +1,44 @@
 # Principal FAQ {#principal-faq}
-Short answers for identity, tenant state, and boundary ownership.
 
-> **Prerequisites:** [Principal Package](README.md)
+## Identity and permissions {#identity}
 
-## Getting Started {#getting-started}
+### Can I be signed in without roles? {#guest-meaning}
 
-### Does this package authenticate users? {#authenticate-users}
+`$identity->set(7, 'Pat')` gives `isGuest() === false` and `getRoles() === []`.
+Switon Authz checks the current identity for `Authorize::AUTHENTICATED`. A signed-in
+user with no roles passes that check but still needs grants for business permissions.
+Call `$authorization->can($operation)` to check the current caller. Passing `[]`
+as the second argument simulates a guest.
 
-No. It only carries current identity state after another boundary has resolved it.
+### Why is the identity empty after a successful login? {#authenticate-users}
 
-### Does this package discover tenants from hosts or headers? {#discover-tenants}
+Check when the read happens. On the next HTTP request, the application must restore
+the identity from its login source. Within one request, verify that the writer and
+reader both use the injected `IdentityInterface`. Creating a second instance
+with `make()` gives it a separate context.
 
-No. It only carries current tenant state after another boundary has resolved it.
+### Why did a required read redirect the browser? {#inject-identity}
 
-### When should I inject `IdentityInterface`? {#inject-identity}
+Guest ID and name reads throw `NotAuthenticatedException` with status 401.
+Switon HTTP's default unauthorized handler redirects non-JSON requests to login.
+JSON requests receive the 401 response.
 
-When code needs the current caller, guest state, or normalized roles.
+## Tenant and query scope {#tenant}
 
-### When should I inject `TenantInterface`? {#inject-tenant}
+### Why does a query still return orders from other shops? {#query-scope}
 
-When code needs the current tenant id or code.
+Check that the action receives `Criteria` and passes `$criteria->filters` to the
+repository. Setting a tenant alone does not change queries.
+[See the scoped order query](README.md#criteria).
 
-## State {#state}
+### Why does a missing tenant give a different error? {#tenantless-meaning}
 
-### What does guest mean? {#guest-meaning}
+`TenantNotAvailableException` inherits status 500 from Core. Use `hasTenant()`
+for pages that also work without a tenant. If an unknown shop should return 404,
+handle that decision in the resolver before a required read.
 
-Guest means no authenticated caller is currently stored. `getId()` and `getName()` raise `NotAuthenticatedException` in this state; `getRoles()` returns `[]`.
+### Can a guest browse a tenant's catalog? {#independent-state}
 
-### What does tenantless mean? {#tenantless-meaning}
-
-Tenantless means no tenant is currently stored. `getId()` and `getCode()` raise `TenantNotAvailableException` in this state.
-
-### What do `set()` and `clear()` do? {#set-clear}
-
-`set()` stores resolved runtime state. `clear()` returns the contract to guest or tenantless state.
-
-`Identity::set()` trims and normalizes roles into `list<string>`. `Tenant::set()` trims the tenant code before storing it.
-
-### Can `IdentityInterface` and `TenantInterface` hold different values at the same time? {#independent-state}
-
-Yes. They are separate runtime contracts.
+Yes, if the application's access policy permits it. Setting a tenant leaves the
+identity untouched. A public catalog can use `TenantFilter` alone. Adding
+`IdentityFilter` requires the selected identity field to be available.

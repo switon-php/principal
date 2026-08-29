@@ -2,57 +2,59 @@
 
 [![Principal CI](https://img.shields.io/github/actions/workflow/status/switon-php/principal/ci.yml?branch=main&label=Principal%20CI)](https://github.com/switon-php/principal/actions/workflows/ci.yml) [![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-777BB4)](https://www.php.net/)
 
-Switon's request-local identity and tenant state for auth checks and tenant-aware flows.
+## Whose orders should this page show?
 
-## Highlights
-
-- **Request-scoped identity:** each request keeps its own guest or authenticated user state.
-- **Tenant state:** the resolved tenant stays available for later checks without re-resolving it.
-- **Explicit boundary writes:** auth and tenant resolution can seed or clear the current request state.
-- **Stable tenant key:** apps can keep a public tenant code separate from the internal tenant ID.
-- **Mutable request state:** identity and tenant data stay local to the current request.
-
-## Installation
+A signed-in user can belong to more than one shop. A visitor can browse a shop
+before signing in. Switon keeps the current user and the selected tenant independent.
 
 ```bash
 composer require switon/principal
 ```
 
-## Quick Start
+Once the application has verified the user and resolved the shop, it sets the two
+shared services for this request.
 
 ```php
+// IdentityInterface and TenantInterface injected into the application filter.
+$this->identity->set(7, 'Pat', ['editor']);
+$this->tenant->set(42, 'west');
+```
+
+A service can now build the query without knowing whether the caller used a session
+or a token.
+
+```php
+namespace App\Service;
+
 use Switon\Core\Attribute\Autowired;
 use Switon\Principal\IdentityInterface;
 use Switon\Principal\TenantInterface;
 
-final class AuthBoundary
+final class OrderScope
 {
     #[Autowired] protected IdentityInterface $identity;
     #[Autowired] protected TenantInterface $tenant;
 
-    public function bootstrap(): void
-    {
-        $this->identity->set(7, 'mark', ['admin']);
-        $this->tenant->set('acme', 'acme');
-    }
-}
-
-final class ProfileController
-{
-    #[Autowired] protected IdentityInterface $identity;
-    #[Autowired] protected TenantInterface $tenant;
-
-    public function indexAction(): array
+    /** @return array{owner_id: int|string, tenant_id: int|string} */
+    public function filters(): array
     {
         return [
-            'user_id' => $this->identity->isGuest() ? null : $this->identity->getId(),
-            'tenant' => $this->tenant->hasTenant() ? $this->tenant->getCode() : null,
+            'owner_id' => $this->identity->getId(),
+            'tenant_id' => $this->tenant->getId(),
         ];
     }
 }
 ```
 
-Docs: https://github.com/switon-php/principal/blob/main/docs/README.md
+The result is `['owner_id' => 7, 'tenant_id' => 42]`. If either ID is unavailable,
+the corresponding getter throws. For an optional greeting, check `isGuest()` first.
+
+## Documentation
+
+Using Switon HTTP? [Declare the same filters directly on an action](docs/README.md#criteria).
+For other integrations, see [how state is populated](docs/README.md#quick-start),
+[why roles can be empty](docs/faq.md#guest-meaning) and
+[how request state is shared](docs/design.md#contracts-exist).
 
 ## License
 
