@@ -8,7 +8,7 @@ use Switon\Core\Attribute\AiEntry;
 use Switon\Principal\Exception\NotAuthenticatedException;
 
 /**
- * Carries the verified caller's ID, name and roles in the current context.
+ * Current user identity: verified ID, name and roles in this context.
  *
  * Guidance: Use the ID for ownership checks. A signed-in caller can have no roles.
  *
