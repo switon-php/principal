@@ -7,7 +7,8 @@ namespace Switon\Principal\Exception;
 use Switon\Principal\Exception as BaseException;
 
 /**
- * Use when tenant-dependent code runs without a current tenant.
+ * Raised by required tenant reads before resolution or after clear().
+ * The default status is inherited from Core (500). Check hasTenant() when absence is expected.
  *
  * @see \Switon\Principal\TenantInterface
  * @see \Switon\Principal\Tenant

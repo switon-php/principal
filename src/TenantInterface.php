@@ -4,41 +4,44 @@ declare(strict_types=1);
 
 namespace Switon\Principal;
 
+use Switon\Core\Attribute\AiEntry;
+use Switon\Principal\Exception\TenantNotAvailableException;
+
 /**
- * Minimal tenant contract for normalized multi-tenant runtime state.
+ * Carries the active tenant independently of the current caller.
  *
- * Use when other components need current tenant information without depending
- * on domains, subdomains, headers, or application-specific tenant lookup code.
- *
- * Guidance: Resolve tenant at the app or HTTP boundary first; this contract only carries the resolved runtime state.
+ * Guidance: Resolve the tenant and check access before setting it. Switching tenants leaves roles unchanged.
  *
  * Road-signs:
- * - <code>hasTenant()</code> gates tenant-aware vs tenantless behavior
- * - <code>getId()</code> exposes stable internal tenant identifier
- * - <code>getCode()</code> exposes stable public tenant key for routing and diagnostics
- * - <code>set()</code> / <code>clear()</code> update request-scoped tenant state
+ * - caller and roles: IdentityInterface
+ * - tenant-scoped HTTP lists: TenantFilter / Criteria
+ * - unresolved tenant: TenantNotAvailableException
  *
+ * @see \Switon\Principal\IdentityInterface
+ * @see \Switon\Http\Attribute\TenantFilter
+ * @see \Switon\Http\Criteria
+ * @see \Switon\Principal\Exception\TenantNotAvailableException
  * @see \Switon\Principal\Tenant
- * @see \Switon\Http\RequestInterface
  */
+#[AiEntry('tenant', 'multi-tenant', 'multi-tenancy', 'principal')]
 interface TenantInterface
 {
     /**
-     * Check whether current runtime already resolved a tenant.
+     * Check for a resolved tenant ID independently of the current user.
      */
     public function hasTenant(): bool;
 
     /**
      * Get internal tenant identifier for data scope and ownership checks.
      *
-     * @throws \Switon\Principal\Exception\TenantNotAvailableException When the current runtime has no tenant
+     * @throws TenantNotAvailableException When the current runtime has no tenant
      */
     public function getId(): int|string;
 
     /**
      * Get stable public tenant key for routing, logs, and diagnostics.
      *
-     * @throws \Switon\Principal\Exception\TenantNotAvailableException When the current runtime has no tenant
+     * @throws TenantNotAvailableException When the current runtime has no tenant
      */
     public function getCode(): string;
 
@@ -46,17 +49,16 @@ interface TenantInterface
      * Replace the current resolved tenant.
      *
      * If the application uses only one tenant identifier, <code>$id</code> and <code>$code</code>
-     * may carry the same value.
+     * may carry the same string. Validate required values before calling set().
+     * An empty code still leaves the tenant present.
      *
-     * @param int|string $id Stable internal tenant identifier (non-empty string when string-typed)
-     * @param string $code Stable public tenant key (non-empty after trim)
-     *
-     * Implementations trim the tenant code during set().
+     * @param int|string $id Internal identifier, preserved as supplied
+     * @param string $code Public key, trimmed by the <code>Tenant</code> implementation
      */
     public function set(int|string $id, string $code): void;
 
     /**
-     * Clear the current tenant and return to tenantless state.
+     * Remove the current tenant without changing identity or roles.
      */
     public function clear(): void;
 }

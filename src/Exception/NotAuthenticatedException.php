@@ -9,7 +9,7 @@ use Switon\Principal\Exception as BaseException;
 /**
  * Use when identity-dependent code reads authenticated user data while the current runtime is still guest.
  *
- * Cause: maps to HTTP 401 via getStatusCode().
+ * Reports status 401. Switon HTTP can redirect browser requests to login instead.
  *
  * @see \Switon\Http\Exception\UnauthorizedException
  * @see \Switon\Principal\IdentityInterface

@@ -11,7 +11,7 @@ use Switon\Core\ContextConnScoped;
  *
  * Use as the mutable context behind <code>Identity</code> for the current request runtime.
  * Fields stay normalized to <code>id</code>, <code>name</code>, and role list only.
- * Implements {@see ContextConnScoped} so WebSocket open auth survives later messages.
+ * The Swoole WebSocket adapter restores this {@see ContextConnScoped} object for later messages on the connection.
  *
  * @see \Switon\Principal\Identity
  */

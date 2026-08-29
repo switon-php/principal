@@ -11,7 +11,7 @@ use Switon\Core\ContextConnScoped;
  *
  * Use as the mutable context behind <code>Tenant</code> for the current request runtime.
  * Fields stay normalized to stable tenant <code>id</code> and <code>code</code> only.
- * Implements {@see ContextConnScoped} so WebSocket open tenant selection survives later messages.
+ * The Swoole WebSocket adapter restores this {@see ContextConnScoped} object for later messages on the connection.
  *
  * @see \Switon\Principal\Tenant
  */

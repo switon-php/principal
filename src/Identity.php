@@ -10,18 +10,16 @@ use Switon\Core\ContextManagerInterface;
 use Switon\Principal\Exception\NotAuthenticatedException;
 
 /**
- * Stores identity state for the current request runtime.
+ * Stores the caller resolved by application authentication code.
  *
- * Use when authentication code has already resolved a user into stable
- * <code>id</code>, <code>name</code>, and <code>roles</code> fields for the current request.
- *
- * Guidance: Keep token parsing, session lookup, and provider-specific claims mapping outside this class.
+ * Guidance: Verify credentials and map provider claims before populating the identity.
  *
  * Road-signs:
- * - auth filter resolves tokens or sessions, then calls <code>set()</code>
- * - business code reads <code>getId()</code> / <code>getName()</code> / <code>getRoles()</code>
- * - <code>clear()</code> returns the context to guest state
+ * - per-service state: IdentityContext / ContextManagerInterface
+ * - WebSocket connection lifetime: ContextConnScoped
  *
+ * @see \Switon\Core\ContextManagerInterface
+ * @see \Switon\Core\ContextConnScoped
  * @see \Switon\Principal\IdentityInterface
  * @see \Switon\Principal\IdentityContext
  * @see \Switon\Principal\Exception\NotAuthenticatedException
@@ -35,10 +33,7 @@ class Identity implements IdentityInterface, ContextAware
      */
     public function getContext(): IdentityContext
     {
-        /** @var IdentityContext $context */
-        $context = $this->contextManager->getContext($this);
-
-        return $context;
+        return $this->contextManager->getContext($this);
     }
 
     public function isGuest(): bool
@@ -68,7 +63,9 @@ class Identity implements IdentityInterface, ContextAware
 
     public function getRoles(): array
     {
-        return $this->isGuest() ? [] : $this->getContext()->roles;
+        $context = $this->getContext();
+
+        return $context->id === null ? [] : $context->roles;
     }
 
     public function set(int|string $id, string $name, array $roles = []): void

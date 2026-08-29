@@ -10,18 +10,16 @@ use Switon\Core\ContextManagerInterface;
 use Switon\Principal\Exception\TenantNotAvailableException;
 
 /**
- * Stores normalized tenant state for the current request runtime.
+ * Stores the tenant selected by the application.
  *
- * Use when tenant resolution code has already resolved a tenant into stable
- * <code>id</code> and <code>code</code> fields for the current request.
- *
- * Guidance: Keep domain/host/header parsing outside this class; set tenant here only after another boundary resolved it.
+ * Guidance: Resolve host or header values in the application before selecting a tenant.
  *
  * Road-signs:
- * - tenant finder or filter calls <code>set()</code>
- * - business code reads <code>getId()</code> / <code>getCode()</code>
- * - <code>clear()</code> returns the context to tenantless state
+ * - per-service state: TenantContext / ContextManagerInterface
+ * - WebSocket connection lifetime: ContextConnScoped
  *
+ * @see \Switon\Core\ContextManagerInterface
+ * @see \Switon\Core\ContextConnScoped
  * @see \Switon\Principal\TenantInterface
  * @see \Switon\Principal\TenantContext
  * @see \Switon\Principal\Exception\TenantNotAvailableException
@@ -35,10 +33,7 @@ class Tenant implements TenantInterface, ContextAware
      */
     public function getContext(): TenantContext
     {
-        /** @var TenantContext $context */
-        $context = $this->contextManager->getContext($this);
-
-        return $context;
+        return $this->contextManager->getContext($this);
     }
 
     public function hasTenant(): bool
