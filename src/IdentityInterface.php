@@ -13,20 +13,22 @@ use Switon\Principal\Exception\NotAuthenticatedException;
  * Guidance: Use the ID for ownership checks. A signed-in caller can have no roles.
  *
  * Road-signs:
- * - restore the caller before authorization: RequestAuthenticating
- * - persistent login data: SessionInterface
- * - permission checks: AuthorizationInterface
+ * - restore login on each request: RequestAuthenticating / IdentityInterface::set()
+ * - login session: SessionInterface (switon/session)
+ * - permission checks: Authorize / AuthorizationInterface (switon/authz)
  * - owner-scoped HTTP lists: IdentityFilter
  * - active tenant: TenantInterface
  *
  * @see \Switon\Http\Event\RequestAuthenticating
  * @see \Switon\Session\SessionInterface
+ * @see \Switon\Http\BearerTokenInterface Extract bearer credentials for token-based login
+ * @see \Switon\Authorizing\Attribute\Authorize
  * @see \Switon\Authorizing\AuthorizationInterface
  * @see \Switon\Http\Attribute\IdentityFilter
  * @see \Switon\Principal\TenantInterface
  * @see \Switon\Principal\Identity
  */
-#[AiEntry('identity', 'authentication', 'authn', 'auth', 'current-user', 'principal')]
+#[AiEntry('identity', 'authentication', 'authn', 'auth', 'current-user', 'principal', 'login')]
 interface IdentityInterface
 {
     /**
